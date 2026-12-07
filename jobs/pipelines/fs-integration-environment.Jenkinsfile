@@ -60,7 +60,7 @@ def notifyGitHub(String state, String context, String description) {
 }
 
 def resolveTriggerContext() {
-    if (env.WEBHOOK_PR_ACTION in ['opened', 'synchronize']) {
+    if (env.WEBHOOK_PR_NUMBER && env.WEBHOOK_PR_ACTION in ['opened', 'synchronize', 'labeled']) {
         env.WEBHOOK_EVENT_TYPE = 'pull_request'
         env.PULL_REQUEST_ID    = env.WEBHOOK_PR_NUMBER
         env.TARGET_BRANCH      = env.WEBHOOK_TARGET_BRANCH ?: 'main'
@@ -114,8 +114,17 @@ def shouldRunCell(String fileSystem) {
     if (filter && filter != 'all' && !filterContains(filter, fileSystem)) {
         return false
     }
-    if (currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause')) {
+    if (env.WEBHOOK_EVENT_TYPE == 'push' ||
+        currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause')) {
         return fileSystem != 'glusterfs'
+    }
+    if (env.WEBHOOK_EVENT_TYPE == 'pull_request') {
+        if (env.WEBHOOK_PR_ACTION == 'labeled') {
+            return fileSystem == 'glusterfs' && env.WEBHOOK_ADDED_LABEL == 'centos-ci/glusterfs'
+        }
+        if (fileSystem == 'glusterfs') {
+            return 'centos-ci/glusterfs' in parseJson(env.WEBHOOK_PR_LABELS ?: '[]')
+        }
     }
     return matchCell(env.WEBHOOK_EVENT_TYPE, env.WEBHOOK_COMMENT_BODY ?: '', fileSystem)
 }
@@ -223,6 +232,8 @@ properties([
                 [key: 'WEBHOOK_TARGET_BRANCH',  value: '$.pull_request.base.ref', defaultValue: ''],
                 [key: 'WEBHOOK_COMMIT_SHA',     value: '$.pull_request.head.sha', defaultValue: ''],
                 [key: 'WEBHOOK_PR_ACTION',      value: '$.action',                defaultValue: ''],
+                [key: 'WEBHOOK_PR_LABELS',      value: '$.pull_request.labels[*].name', defaultValue: ''],
+                [key: 'WEBHOOK_ADDED_LABEL',    value: '$.label.name',            defaultValue: ''],
                 [key: 'WEBHOOK_COMMENT_BODY',   value: '$.comment.body',          defaultValue: ''],
                 [key: 'WEBHOOK_COMMENT_AUTHOR', value: '$.comment.user.login',    defaultValue: ''],
                 [key: 'WEBHOOK_COMMENT_PR_NUM', value: '$.issue.number',          defaultValue: ''],
@@ -235,8 +246,11 @@ properties([
             causeString: 'Triggered by GitHub webhook on $WEBHOOK_REPO_FULL_NAME',
             printContributedVariables: true,
             printPostContent: false,
-            regexpFilterText: '$WEBHOOK_PR_ACTION $WEBHOOK_COMMENT_BODY $WEBHOOK_PUSH_REF',
-            regexpFilterExpression: '^(opened|synchronize|created|edited).*/(re)?test\\s+(all|centos-ci(/[^\\s]*)?).*|^(opened|synchronize).*|^.*refs/heads/main.*$',
+            regexpFilterText: '$WEBHOOK_PR_ACTION:$WEBHOOK_PR_NUMBER:$WEBHOOK_ADDED_LABEL|$WEBHOOK_COMMENT_BODY|$WEBHOOK_PUSH_REF',
+            regexpFilterExpression: '^(opened|synchronize):[0-9]+:\\|' +
+                '|^labeled:[0-9]+:centos-ci/glusterfs\\|\\|$' +
+                '|^(created|edited):.*/(re)?test\\s+(all|centos-ci(/[^\\s]*)?).*' +
+                '|\\|refs/heads/main$',
         ]
     ])
 ])
