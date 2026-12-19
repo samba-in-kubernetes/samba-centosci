@@ -73,7 +73,7 @@ then
 fi
 
 make "rpms.${PLATFORM}" "vers=${VERSION}" "arch=${ARCH}" "refspec=${SAMBA_BRANCH}" "git_repo_url=${SAMBA_GIT_REPO}"
-make "test.rpms.${PLATFORM}" "vers=${VERSION}" "arch=${ARCH}" "refspec=${SAMBA_BRANCH}"
+make "test.rpms.${PLATFORM}" "vers=${VERSION}" "arch=${ARCH}" "refspec=${SAMBA_BRANCH}" "git_repo_url=${SAMBA_GIT_REPO}"
 
 # Don't upload the artifacts if running on a PR.
 if [ -n "${PULL_REQUEST_ID}" ]
